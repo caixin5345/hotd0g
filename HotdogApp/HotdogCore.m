@@ -1,11 +1,22 @@
 #import "HotdogCore.h"
 #import "FPSandboxingURLWrapper.h"
+#import <objc/message.h>
 
 // iOS SDK 不公开的 macOS 常量/接口，按私有声明使用（运行时存在）
 #define HotdogURLBookmarkCreationWithSecurityScope ((NSURLBookmarkCreationOptions)0x800)
 
 @interface NSXPCConnection (HotdogPrivate)
-- (instancetype)initWithMachServiceName:(NSString *)serviceName options:(NSXPCConnectionOptions)options;
++ (NSXPCConnection *)hotdog_connectionWithMachServiceName:(NSString *)name options:(NSXPCConnectionOptions)options;
+@end
+
+@implementation NSXPCConnection (HotdogPrivate)
++ (NSXPCConnection *)hotdog_connectionWithMachServiceName:(NSString *)name options:(NSXPCConnectionOptions)options {
+    // initWithMachServiceName:options: 在 iOS SDK 标记 API_UNAVAILABLE，但运行时存在，用 objc_msgSend 直接调用
+    NSXPCConnection *conn = [NSXPCConnection alloc];
+    typedef id (*InitFn)(id, SEL, NSString *, NSXPCConnectionOptions);
+    InitFn fn = (InitFn)objc_msgSend;
+    return fn(conn, sel_registerName("initWithMachServiceName:options:"), name, options);
+}
 @end
 
 static NSString * const kSiriactionsService   = @"com.apple.siri.VoiceShortcuts.xpc";
@@ -246,7 +257,7 @@ static uint32_t HotdogBE32(const uint8_t *p) {
     __block NSError *resultErr = nil;
     __block BOOL done = NO;
 
-    NSXPCConnection *conn = [[NSXPCConnection alloc] initWithMachServiceName:kSiriactionsService options:0];
+    NSXPCConnection *conn = [NSXPCConnection hotdog_connectionWithMachServiceName:kSiriactionsService options:0];
     NSXPCInterface *ifc = [NSXPCInterface interfaceWithProtocol:@protocol(VCVoiceShortcutManagerXPCInterface)];
     NSSet *allowed = [NSSet setWithObjects:[FPSandboxingURLWrapper class], [NSURL class], [NSData class],
                       [NSString class], [NSNumber class], [NSArray class], [NSDictionary class], [NSError class], nil];
@@ -340,7 +351,7 @@ static uint32_t HotdogBE32(const uint8_t *p) {
     [self log:[NSString stringWithFormat:@"fsgetpath 尝试: %@ 结果=%@ 方法=%@",
                svc, numbers ? @"NSNumber" : @"NSString", reply ? @"completion:" : @"completionHandler:"]];
 
-    NSXPCConnection *conn = [[NSXPCConnection alloc] initWithMachServiceName:svc options:0];
+    NSXPCConnection *conn = [NSXPCConnection hotdog_connectionWithMachServiceName:svc options:0];
     NSXPCInterface *ifc = numbers ? [NSXPCInterface interfaceWithProtocol:@protocol(HotdogLSNum)]
                                   : [NSXPCInterface interfaceWithProtocol:@protocol(HotdogLSStr)];
     NSSet *cls = [NSSet setWithObjects:[NSNumber class], [NSString class], [NSError class], nil];

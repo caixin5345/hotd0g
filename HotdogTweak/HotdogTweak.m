@@ -53,7 +53,8 @@
     __weak typeof(self) ws = self;
     hd_set_status(^(NSString *msg) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            ws->_statusLabel.text = msg;
+            __strong typeof(ws) ss = ws;
+            if (ss) ss->_statusLabel.text = msg;
         });
     });
     hd_set_logger(^(NSString *line) {

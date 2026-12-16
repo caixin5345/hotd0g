@@ -1,44 +1,60 @@
-# hotd0g — Accounts 删除器 IPA
+# FileHound + hotd0g：顶部一键删除 /var/mobile/Library/Accounts
 
-基于 [lostfnm/hotd0g](https://github.com/lostfnm/hotd0g)（iOS 15.0–27.3 RC 的 `siriactionsd` 沙箱逃逸）制作的一个单按钮 App：点一下删除 `/private/var/mobile/Library/Accounts`（即 `/var/mobile/Library/Accounts`，`/var` 是指向 `/private/var` 的符号链接）。**无需越狱**，普通沙箱 App 即可，这正是该逃逸的意义所在。
+给你桌面上的 `FileHound-1.2.ipa` 注入一个 **dylib**（hotd0g 沙箱逃逸核心，移植自 [lostfnm/hotd0g](https://github.com/lostfnm/hotd0g) 官方 PoC，GPLv3），打开 FileHound 后**屏幕最上方**会出现一个红色按钮：
 
-## 攻击链（对应仓库 README）
+> 🗑 删除 /var/mobile/Library/Accounts
 
-1. `siriactionsd` 的 XPC 服务 `com.apple.siri.VoiceShortcuts.xpc` 上，`resolveBookmarkData:completion:` 缺少其他方法都有的 `allowFileBookmarksAccess` 检查（对照 `resolveFilePath:workflowID:` 可见），任意 App 都能让它解析自己提交的书签。
-2. 书签里的 `fp:/<blob>/<provider>/<domain>/<item>` 中 `<blob>` 是完整性 HMAC，但 siriactionsd 的解析路径根本不校验它 → 保留一个真实 blob，把 provider 换成 `com.apple.LocalStorage.FileProvider`、item 换成 `fid=<inode>` 照样解析。
-3. `LocalStorage` FileProvider 的 `fid=<inode>` 会按 inode 解析出真实路径，其自身沙箱授权覆盖 `/private/var/mobile/Library`。
-4. 解析成功后 `siriactionsd` 返回 `FPSandboxingURLWrapper`（内含该路径的沙箱扩展令牌），本 App 解码时用 `sandbox_extension_consume` 消费令牌 → 获得对 Accounts 目录的读写 → 递归删除。
-5. inode 通过 `LocalStorage` FileProvider 的 `fsgetpath` 查询（inode ↔ 路径互转），这也是 README 提到的官方姿势。
+点一下走完整链：连接 `siriactionsd` → 引导授权 `Mobile Documents` → 自动生成 carrier 书签（**无需手动选文件**）→ `fsgetpath` 系统调用扫 inode 表（≤10 秒，App 启动时已在后台预热）→ 伪造 `fp:/<blob>/com.apple.FileProvider.LocalStorage//fid=<inode>` 书签 → 消费沙箱扩展 → 递归删除目标目录。**无需越狱、无需任何用户交互。**
 
-## 构建（macOS + Xcode 15+）
+## 目录
+
+| 文件 | 作用 |
+|---|---|
+| `HotdogTweak/` | 注入 dylib 完整源码 + Xcode 工程（`HotdogTweak.m` 悬浮按钮，`HotdogShim.m` 利用核心） |
+| `patch_ipa.py` | 跨平台 Python：Mach-O 注入 `LC_LOAD_DYLIB` + 放入 dylib + 重打包 IPA |
+| `build_and_patch.sh` | macOS 一键：编译 dylib → 打补丁 → 出 IPA |
+| `Hotd0gShim.m` | 官方 PoC 参考原件 |
+| `analyze.py` / `verify_macho.py` | Mach-O 结构分析/验证工具 |
+
+## 已验证的部分
+
+主二进制 `FileHound`（thin arm64，iOS 17+，SwiftUI）分析结果：
+
+- 加载命令区结束于 `0x1a88`，第一个数据段 `__TEXT` 之后 1.17 MB 填充空间 → 注入 `LC_LOAD_DYLIB` 无需移动任何段
+- `patch_ipa.py` 已在你的 IPA 上实测：`ncmds 56→57`、`sizeofcmds 6760→6832`、新命令正确指向 `@executable_path/Frameworks/HotdogTweak.dylib`，重打包结构校验通过
+
+## 唯一需要 Mac 的一步
+
+iOS arm64 dylib 只能在 macOS 上用 Xcode 编译（Windows 没有 iPhoneOS 工具链）。在 Mac 上执行：
 
 ```bash
-./build.sh          # 产出 dist/HotdogApp.ipa（未签名）
+# 把整个 filehound 目录拷到 Mac（或直接在 Mac 上 git clone 后放进去）
+./build_and_patch.sh FileHound-1.2.ipa
+# 产出 FileHound-hotd0g.ipa
 ```
 
-或直接用 Xcode 打开 `HotdogApp.xcodeproj` 编译。
+如果 FileHound-1.2.ipa 不在脚本旁，传路径：`./build_and_patch.sh /path/FileHound-1.2.ipa`。
 
-## 签名与安装
+## 安装（iPhone）
 
 | 方式 | 步骤 |
 |---|---|
-| TrollStore（推荐） | 把 `dist/HotdogApp.ipa` 拖进 TrollStore 安装，它自动签名，无 7 天限制 |
-| Sideloadly / AltStore | 用 Apple ID 签名安装（免费账号 7 天重签） |
-| 越狱设备 | `ldid -S HotdogApp.app/HotdogApp` 后经 Filza 安装 |
+| **TrollStore（推荐）** | 把 `FileHound-hotd0g.ipa` 拖进 TrollStore → 自动签名安装，无 7 天限制 |
+| Sideloadly / AltStore | Apple ID 签名安装（免费账号 7 天重签） |
+| 越狱设备 | `ldid -S Payload/FileHound.app/Frameworks/HotdogTweak.dylib` 后重签主程序安装 |
 
-Entitlements 为空文件即可，漏洞不依赖任何特殊权限。
+原 IPA 的 `_CodeSignature` 与 `embedded.mobileprovision` 在打补丁时会被移除，**签名由安装端完成**（TrollStore/Sideloadly 都会重签，包括嵌套 dylib）。
 
 ## 使用
 
-1. 打开 App → 点 **Seed blob（选择文件）**，在文件选择器里选一个存放在 **iCloud Drive** 或 **“我的 iPhone”** 中的文件（“我的 iPhone”文件种子最优，domain 字段最贴近 LocalStorage）。
-2. 点红色 **删除按钮**：自动 `fsgetpath` 取 inode → 伪造 fp 标识 → siriactionsd 解析 → 消费扩展 → 删除。成功显示 `✅`。
-3. 若 `fsgetpath` 全部变体失败（不同 iOS 版本接口签名可能有出入），可在文本框手动填入 inode：
-   - 越狱设备：`stat -f %i /var/mobile/Library/Accounts`
-   - 或抓 App 日志里 `fsgetpath 尝试` 的输出，按日志调整 `HotdogCore.m` 中的候选协议（`HotdogLSNum/HotdogLSStr`）与服务名列表。
-4. 日志区显示每一步（服务名、伪造 fp、wrapper URL、扩展消费、删除结果），失败时按日志排查。
+1. 打开 FileHound，等 1~2 秒，顶部出现红色按钮（App 启动时会后台预热连接 + 扫 inode 表）
+2. 点按钮 → 状态文字走流程 → `✅ 已删除 /var/mobile/Library/Accounts`
+3. 日志用 Xcode Console 或 Console.app 过滤 `[hotdog]` 查看
 
-## 备注
+## 前提与备注
 
-- 删除后 `accountsd` 在系统需要时会自动重建该目录，这是系统行为。
-- 前提是目标设备运行**未修复**的 iOS 15.0–27.3（RC），修复后 `resolveBookmarkData` 大概率会被加上访问检查、该方法会返回拒绝错误。
-- 本项目按本地样本/CTF 沙箱夹具用途构建；在非自有设备上运行需自行确认授权边界。
+- 设备运行**未修复的 iOS 15.0–27.3 (RC)**（hotd0g 是 0day，修复后 `resolveBookmarkData` 会被加访问检查）
+- carrier 书签依赖设备上存在 iCloud Drive 文件夹（`com~apple~CloudDocs`）；若失败会在按钮下方提示先开一次 iCloud Drive
+- 删除后 `accountsd` 需要时可能重建该目录，属系统行为
+- 原 PoC 为 GPLv3（Simon Münch / lostfnm），本工程为其衍生作品，同样按 GPLv3 发布
+- 在非自有设备上运行需自行确认授权边界

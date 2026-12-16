@@ -7,28 +7,13 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Build unsigned
+      - name: Build tweak dylib and patch FileHound IPA
         run: |
-          xcodebuild -project HotdogApp.xcodeproj -scheme HotdogApp \
-            -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build
-      - name: Embed entitlements (ad-hoc sign)
-        run: |
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "app: $APP"
-          codesign -f -s - --entitlements HotdogApp/HotdogApp.entitlements "$APP"
-          codesign -d --entitlements - "$APP" 2>/dev/null || true
-      - name: Package IPA
-        run: |
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          mkdir -p Payload
-          cp -r "$APP" Payload/
-          zip -qry HotdogApp.ipa Payload
+          chmod +x build_and_patch.sh
+          bash build_and_patch.sh FileHound-1.2.ipa FileHound-hotd0g.ipa
+          ls -la FileHound-hotd0g.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: HotdogApp-ipa
-          path: HotdogApp.ipa
+          name: FileHound-hotd0g-ipa
+          path: FileHound-hotd0g.ipa
           retention-days: 7

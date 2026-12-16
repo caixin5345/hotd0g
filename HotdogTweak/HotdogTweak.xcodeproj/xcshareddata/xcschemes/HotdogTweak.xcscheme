@@ -14,10 +14,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "100000000000000000000005"
-               BuildableName = "HotdogApp.app"
-               BlueprintName = "HotdogApp"
-               ReferencedContainer = "container:HotdogApp.xcodeproj">
+               BlueprintIdentifier = "200000000000000000000006"
+               BuildableName = "HotdogTweak.dylib"
+               BlueprintName = "HotdogTweak"
+               ReferencedContainer = "container:HotdogTweak.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -44,10 +44,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "100000000000000000000005"
-            BuildableName = "HotdogApp.app"
-            BlueprintName = "HotdogApp"
-            ReferencedContainer = "container:HotdogApp.xcodeproj">
+            BlueprintIdentifier = "200000000000000000000006"
+            BuildableName = "HotdogTweak.dylib"
+            BlueprintName = "HotdogTweak"
+            ReferencedContainer = "container:HotdogTweak.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -61,10 +61,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "100000000000000000000005"
-            BuildableName = "HotdogApp.app"
-            BlueprintName = "HotdogApp"
-            ReferencedContainer = "container:HotdogApp.xcodeproj">
+            BlueprintIdentifier = "200000000000000000000006"
+            BuildableName = "HotdogTweak.dylib"
+            BlueprintName = "HotdogTweak"
+            ReferencedContainer = "container:HotdogTweak.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

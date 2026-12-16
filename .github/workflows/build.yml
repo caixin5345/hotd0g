@@ -1,0 +1,34 @@
+name: build-ipa
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned
+        run: |
+          xcodebuild -project HotdogApp.xcodeproj -scheme HotdogApp \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+      - name: Embed entitlements (ad-hoc sign)
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          codesign -f -s - --entitlements HotdogApp/HotdogApp.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>/dev/null || true
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          mkdir -p Payload
+          cp -r "$APP" Payload/
+          zip -qry HotdogApp.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HotdogApp-ipa
+          path: HotdogApp.ipa
+          retention-days: 7

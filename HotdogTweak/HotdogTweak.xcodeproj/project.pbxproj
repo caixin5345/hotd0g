@@ -51,7 +51,7 @@
 				200000000000000000000102 /* HotdogShim.h */,
 				200000000000000000000103 /* HotdogShim.m */,
 			);
-			path = HotdogTweak;
+			path = "";
 			sourceTree = "<group>";
 		};
 		200000000000000000000004 /* Frameworks */ = {

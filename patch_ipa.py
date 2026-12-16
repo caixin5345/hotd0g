@@ -144,6 +144,10 @@ def main():
     ap.add_argument("output_ipa", nargs="?", default=None)
     ap.add_argument("--keep-signature", action="store_true",
                     help="保留 _CodeSignature（默认删除，因为内容已失效）")
+    ap.add_argument("--remove-provision", action="store_true",
+                    help="删除 embedded.mobileprovision（默认保留，避免部分签名工具报错）")
+    ap.add_argument("--bundle-id", default=None,
+                    help="重写 Info.plist 的 CFBundleIdentifier（与你的描述文件匹配时用）")
     args = ap.parse_args()
 
     input_ipa = os.path.abspath(args.input_ipa)
@@ -184,6 +188,13 @@ def main():
     bin_path = os.path.join(app_dir, executable)
     print(f"  executable: {executable}")
 
+    if args.bundle_id:
+        old_bid = info.get("CFBundleIdentifier")
+        info["CFBundleIdentifier"] = args.bundle_id
+        with open(info_path, "wb") as f:
+            plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
+        print(f"  bundle id: {old_bid} -> {args.bundle_id}")
+
     print("[2/4] 注入 LC_LOAD_DYLIB")
     new_bin = inject_into_file(bin_path, DYLIB_INSTALL_PATH)
     with open(bin_path, "wb") as f:
@@ -203,9 +214,11 @@ def main():
         shutil.rmtree(sig_dir)
         print("  _CodeSignature 已删除（安装端会重新签名）")
     prov = os.path.join(app_dir, "embedded.mobileprovision")
-    if os.path.isfile(prov):
+    if os.path.isfile(prov) and args.remove_provision:
         os.remove(prov)
         print("  embedded.mobileprovision 已删除")
+    elif os.path.isfile(prov):
+        print("  embedded.mobileprovision 保留（签名工具会覆盖它）")
 
     print("[4/4] 重新打包")
     if os.path.exists(output_ipa):

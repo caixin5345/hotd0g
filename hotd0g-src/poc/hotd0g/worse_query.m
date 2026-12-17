@@ -147,6 +147,11 @@ static BOOL WQWithTemporaryCacheLink(NSURL *caches, NSString *target,
 
 // So, who's ready for round two?
 int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool create_dir) {
+    uint64_t flags = alt_flags ? 0x0000000800000000ULL : 0x0000008000000000ULL;
+    return worse_query_flags(target, group, flags, create_dir);
+}
+
+int64_t worse_query_flags(NSString *target, NSString *group, uint64_t flags, bool create_dir) {
     wq_log(@"begin: target=%@ group=%@ alt=%d create_dir=%d", target, group, alt_flags, create_dir);
 
     // Check if the target exists
@@ -208,12 +213,8 @@ int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool crea
     identifier = xpc_string_create(group.UTF8String);
     query_set_group_identifiers(query, identifier);
     query_set_part(query, 3); // The query's part sets our base path, part 3 is Library/Caches
-    if (alt_flags) {
-        query_set_flags(query, 0x0000000800000000ULL); // Accessing App Group containers on iOS 26.x needs different flags, for whatever reason
-    } else {
-        query_set_flags(query, 0x0000008000000000ULL);
-    }
-    wq_log(@"query configured: class=7 part=3 flags=%@", alt_flags ? @"0x8_00000000" : @"0x80_00000000");
+    query_set_flags(query, flags);
+    wq_log(@"query configured: class=7 part=3 flags=0x%llx", (unsigned long long)flags);
 
     // Set up symlink & send the query
     int64_t handle = -4;

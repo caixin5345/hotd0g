@@ -74,6 +74,18 @@ static void (^gLog)(NSString *) = nil;
 static id gConn = nil;
 static id<HDVoiceShortcuts> gProxy = nil;
 
+void hd_set_logger(void (^log)(NSString *line)) { gLog = [log copy]; }
+
+static void L(NSString *fmt, ...) {
+    va_list ap; va_start(ap, fmt);
+    NSString *line = [[NSString alloc] initWithFormat:fmt arguments:ap];
+    va_end(ap);
+    fprintf(stdout, "[hotd0g] %s\n", line.UTF8String ?: "(null)");
+    fflush(stdout);
+    NSLog(@"[hotd0g] %@", line);
+    if (gLog) gLog(line);
+}
+
 #pragma mark - worse_query fallback (iOS 26/27 channel)
 
 static int64_t gWQHandle = -1;
@@ -117,18 +129,6 @@ static int64_t WQGrantPath(NSString *path, NSString **outDetail) {
         }
     }
     return -1;
-}
-
-void hd_set_logger(void (^log)(NSString *line)) { gLog = [log copy]; }
-
-static void L(NSString *fmt, ...) {
-    va_list ap; va_start(ap, fmt);
-    NSString *line = [[NSString alloc] initWithFormat:fmt arguments:ap];
-    va_end(ap);
-    fprintf(stdout, "[hotd0g] %s\n", line.UTF8String ?: "(null)");
-    fflush(stdout);
-    NSLog(@"[hotd0g] %@", line);
-    if (gLog) gLog(line);
 }
 
 static NSString *NormalizedPrivatePath(NSString *path) {

@@ -152,7 +152,7 @@ int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool crea
 }
 
 int64_t worse_query_flags(NSString *target, NSString *group, uint64_t flags, bool create_dir) {
-    wq_log(@"begin: target=%@ group=%@ alt=%d create_dir=%d", target, group, alt_flags, create_dir);
+    wq_log(@"begin: target=%@ group=%@ flags=0x%llx create_dir=%d", target, group, (unsigned long long)flags, create_dir);
 
     // Check if the target exists
     if (!create_dir) {

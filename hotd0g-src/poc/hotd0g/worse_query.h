@@ -13,6 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 ///   -4 符号链接失败   -5 query 被拒   -6 无 token   -255 目标不存在
 int64_t worse_query(NSString *target, NSString *group, bool alt_flags, bool create_dir);
 
+// 显式 flag 版本：用于枚举多组 flag 找可用组合
+int64_t worse_query_flags(NSString *target, NSString *group, uint64_t flags, bool create_dir);
+
 /// 释放 handle。
 void worse_query_release(int64_t handle);
 

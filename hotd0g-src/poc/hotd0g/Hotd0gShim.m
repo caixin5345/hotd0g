@@ -115,14 +115,24 @@ static int64_t WQGrantPath(NSString *path, NSString **outDetail) {
     for (NSString *g in WQCandidateGroups()) {
         NSURL *gr = [fm containerURLForSecurityApplicationGroupIdentifier:g];
         if (!gr) continue;   // group not entitled for this signature
-        [fm createDirectoryAtURL:[gr URLByAppendingPathComponent:@"Library"]
+        // 预热：强制懒创建 group 容器并保证 Library/Caches 存在
+        [fm createDirectoryAtURL:[gr URLByAppendingPathComponent:@"Library/Caches"]
       withIntermediateDirectories:YES attributes:nil error:nil];
-        for (int altIdx = 0; altIdx < 2; altIdx++) {
-            bool alt = (altIdx == 1);
-            int64_t h = worse_query(path, g, alt, NO);
-            L(@"worse_query(%@, %@, alt=%d) -> %lld", path, g, alt, (long long)h);
+        NSString *marker = [[gr URLByAppendingPathComponent:@"Library"] stringByAppendingPathComponent:@"wq-probe.txt"];
+        [@"probe" writeToFile:marker atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        uint64_t flagVariants[4] = {
+            0x0000008000000000ULL,  // 原版 normal
+            0x0000000800000000ULL,  // 原版 alt (iOS 26.x)
+            0x8000000000000000ULL,  // 高位变体
+            0x0000000000000000ULL,  // 无 flag
+        };
+        for (int fi = 0; fi < 4; fi++) {
+            int64_t h = worse_query_flags(path, g, flagVariants[fi], NO);
+            L(@"worse_query(%@, %@, flags=0x%llx) -> %lld", path, g,
+              (unsigned long long)flagVariants[fi], (long long)h);
             if (h >= 0) {
-                if (outDetail) *outDetail = [NSString stringWithFormat:@"group=%@ alt=%d", g, alt];
+                if (outDetail) *outDetail = [NSString stringWithFormat:@"group=%@ flags=0x%llx", g,
+                                             (unsigned long long)flagVariants[fi]];
                 gWQHandle = h;
                 return h;
             }

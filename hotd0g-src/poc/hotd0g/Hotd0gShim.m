@@ -25,6 +25,7 @@
 
 #import "Hotd0gShim.h"
 #import <FileProvider/FileProvider.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 #import <dirent.h>
 #import <sys/stat.h>
@@ -333,8 +334,8 @@ NSDictionary *hd_connect(void) {
     L(real ? @"interface built from REAL VCVoiceShortcutManagerXPCInterface"
            : @"WARNING: real protocol absent, using local declaration");
     [gConn setRemoteObjectInterface:iface];
-    [gConn setInterruptionHandler:^{ L(@"!! INTERRUPTED"); }];
-    [gConn setInvalidationHandler:^{ L(@"!! INVALIDATED"); }];
+    [gConn setInterruptionHandler:^{ L(@"!! INTERRUPTED"); gProxy = nil; gConn = nil; }];
+    [gConn setInvalidationHandler:^{ L(@"!! INVALIDATED"); gProxy = nil; gConn = nil; }];
     [gConn resume];
     L(@"xpc_connect com.apple.siri.VoiceShortcuts.xpc -> resumed");
 
@@ -342,21 +343,50 @@ NSDictionary *hd_connect(void) {
         L(@"proxy error: %@ %ld %@", e.domain, (long)e.code, e.localizedDescription);
     }];
 
-    // Harness control first. If this does not reply, nothing below it means anything.
+    // Harness control first. siriactionsd is launched on demand: the first
+    // connection attempt usually dies with 4097/4099 while launchd brings the
+    // daemon up. Retry with short waits, cycling unprivileged (options=0) and
+    // privileged (options=0x1000) connection modes, like WCLab does.
     __block NSNumber *count = nil;
     __block NSString *cerr = nil;
-    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    [gProxy getVoiceShortcutsWithCompletion:^(NSArray *shortcuts, NSError *error) {
-        if (shortcuts) count = @(shortcuts.count);
-        if (error) cerr = [NSString stringWithFormat:@"%@ %ld", error.domain, (long)error.code];
-        dispatch_semaphore_signal(sem);
-    }];
-    BOOL timedOut = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC)) != 0;
-    if (timedOut) {
-        L(@"CONTROL getVoiceShortcuts -> NO REPLY within 8s");
+    BOOL replied = NO;
+    for (NSInteger attempt = 0; attempt < 8 && !replied; attempt++) {
+        NSUInteger options = (attempt >= 4) ? 0x1000 : 0;
+        if (attempt > 0) {
+            if (gConn) [gConn invalidate];
+            gConn = nil; gProxy = nil;
+            usleep(400 * 1000);
+            gConn = ((id (*)(id, SEL, NSString *, NSUInteger))objc_msgSend)(
+                [connCls alloc],
+                NSSelectorFromString(@"initWithMachServiceName:options:"),
+                @"com.apple.siri.VoiceShortcuts.xpc", options);
+            if (!gConn) break;
+            [gConn setRemoteObjectInterface:iface];
+            [gConn setInterruptionHandler:^{ L(@"!! INTERRUPTED"); gProxy = nil; gConn = nil; }];
+            [gConn setInvalidationHandler:^{ L(@"!! INVALIDATED"); gProxy = nil; gConn = nil; }];
+            [gConn resume];
+            gProxy = [gConn remoteObjectProxyWithErrorHandler:^(NSError *e) {
+                L(@"proxy error: %@ %ld %@", e.domain, (long)e.code, e.localizedDescription);
+            }];
+            if (!gProxy) continue;
+        }
+        count = nil; cerr = nil;
+        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        [gProxy getVoiceShortcutsWithCompletion:^(NSArray *shortcuts, NSError *error) {
+            if (shortcuts) count = @(shortcuts.count);
+            if (error) cerr = [NSString stringWithFormat:@"%@ %ld", error.domain, (long)error.code];
+            dispatch_semaphore_signal(sem);
+        }];
+        BOOL timedOut = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0;
+        if (!timedOut) { replied = YES; break; }
+        L(@"CONTROL attempt %ld (options=0x%lx) -> NO REPLY within 3s",
+          (long)attempt + 1, (unsigned long)options);
+    }
+    if (!replied) {
+        L(@"CONTROL getVoiceShortcuts -> NO REPLY after 8 attempts");
         [lock unlock];
         return @{ @"ok": @NO, @"protocolReal": @(real != nil),
-                  @"control": @"no reply within 8s",
+                  @"control": @"no reply after retries",
                   @"error": @"harness control did not reply" };
     }
     L(@"CONTROL getVoiceShortcuts -> count=%@ error=%@", count ?: @"nil", cerr ?: @"none");

@@ -7,13 +7,14 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Build tweak dylib and patch FileHound IPA
+      - name: Build unsigned IPA
         run: |
-          chmod +x build_and_patch.sh
-          bash build_and_patch.sh FileHound-1.2.ipa FileHound-hotd0g.ipa
-          ls -la FileHound-hotd0g.ipa
+          cd hotd0g-build
+          chmod +x 01-build-unsigned-ipa.sh
+          bash 01-build-unsigned-ipa.sh
+          ls -la output/
       - uses: actions/upload-artifact@v4
         with:
-          name: FileHound-hotd0g-ipa
-          path: FileHound-hotd0g.ipa
+          name: hotd0g-unsigned-ipa
+          path: hotd0g-build/output/hotd0g-unsigned.ipa
           retention-days: 7

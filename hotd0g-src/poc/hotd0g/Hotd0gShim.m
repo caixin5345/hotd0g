@@ -1298,5 +1298,3 @@ NSDictionary *hd_photos_grant(NSString *path) {
                       [result[@"urlMatches"] boolValue] && [result[@"afterOpenError"] intValue] == 0);
     return result;
 }
-
-

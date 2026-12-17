@@ -24,6 +24,7 @@
 */
 
 #import "Hotd0gShim.h"
+#import "worse_query.h"
 #import <FileProvider/FileProvider.h>
 #import <objc/message.h>
 #import <dlfcn.h>
@@ -72,6 +73,51 @@ extern int sandbox_extension_release(int64_t handle);
 static void (^gLog)(NSString *) = nil;
 static id gConn = nil;
 static id<HDVoiceShortcuts> gProxy = nil;
+
+#pragma mark - worse_query fallback (iOS 26/27 channel)
+
+static int64_t gWQHandle = -1;
+
+static NSArray<NSString *> *WQCandidateGroups(void) {
+    static NSArray<NSString *> *groups;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        groups = @[
+            @"group.8d274c4df2d9e5c3.1", @"group.8d274c4df2d9e5c3.2", @"group.8d274c4df2d9e5c3.3",
+            @"group.8d274c4df2d9e5c3.4", @"group.8d274c4df2d9e5c3.5",
+            @"group.9233a22566ab0e3e.1", @"group.9233a22566ab0e3e.2", @"group.9233a22566ab0e3e.3",
+            @"group.9233a22566ab0e3e.4", @"group.9233a22566ab0e3e.5",
+            @"group.cd69801f79cc0841.1", @"group.cd69801f79cc0841.2", @"group.cd69801f79cc0841.3",
+            @"group.cd69801f79cc0841.4", @"group.cd69801f79cc0841.5",
+            @"group.7381a2cda158ff18.1", @"group.7381a2cda158ff18.2", @"group.7381a2cda158ff18.3",
+            @"group.7381a2cda158ff18.4", @"group.7381a2cda158ff18.5",
+            @"group.5f4fccf4ecaf0928.1", @"group.5f4fccf4ecaf0928.2", @"group.5f4fccf4ecaf0928.3",
+            @"group.5f4fccf4ecaf0928.4", @"group.5f4fccf4ecaf0928.5",
+        ];
+    });
+    return groups;
+}
+
+static int64_t WQGrantPath(NSString *path, NSString **outDetail) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *g in WQCandidateGroups()) {
+        NSURL *gr = [fm containerURLForSecurityApplicationGroupIdentifier:g];
+        if (!gr) continue;   // group not entitled for this signature
+        [fm createDirectoryAtURL:[gr URLByAppendingPathComponent:@"Library"]
+      withIntermediateDirectories:YES attributes:nil error:nil];
+        for (int altIdx = 0; altIdx < 2; altIdx++) {
+            bool alt = (altIdx == 1);
+            int64_t h = worse_query(path, g, alt, NO);
+            L(@"worse_query(%@, %@, alt=%d) -> %lld", path, g, alt, (long long)h);
+            if (h >= 0) {
+                if (outDetail) *outDetail = [NSString stringWithFormat:@"group=%@ alt=%d", g, alt];
+                gWQHandle = h;
+                return h;
+            }
+        }
+    }
+    return -1;
+}
 
 void hd_set_logger(void (^log)(NSString *line)) { gLog = [log copy]; }
 
@@ -1015,6 +1061,11 @@ static NSDictionary<NSString *, NSNumber *> *BuildInoMap(void) {
 static unsigned long long ResolveInodeByWalk(NSString *path);
 
 NSDictionary *hd_fid_grant(NSString *path) {
+    NSString *wqDetail = nil;
+    if (WQGrantPath(path, &wqDetail) >= 0) {
+        return @{ @"ok": @YES, @"resolved": path, @"tokenClass": @"worse_query",
+                  @"wqDetail": wqDetail ?: @"" };
+    }
     if (!gProxy) hd_connect();
     NSDictionary<NSString *, NSNumber *> *map = BuildInoMap();
     NSNumber *ino = map[path];
@@ -1306,6 +1357,11 @@ NSDictionary *hd_photos_grant(NSString *path) {
     NSString *mediaRoot = @"/private/var/mobile/Media";
     NSString *containersRoot = @"/private/var/mobile/Containers";
     NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
+    NSString *wqDetail = nil;
+    if (WQGrantPath(canonical, &wqDetail) >= 0) {
+        return @{ @"ok": @YES, @"url": canonical, @"resolved": canonical,
+                  @"tokenClass": @"worse_query", @"wqDetail": wqDetail ?: @"" };
+    }
     if (!gProxy) hd_connect();
     NSData *carrier = nil;
     NSString *blob = nil, *domain = nil;

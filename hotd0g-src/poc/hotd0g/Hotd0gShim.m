@@ -118,7 +118,7 @@ static int64_t WQGrantPath(NSString *path, NSString **outDetail) {
         // 预热：强制懒创建 group 容器并保证 Library/Caches 存在
         [fm createDirectoryAtURL:[gr URLByAppendingPathComponent:@"Library/Caches"]
       withIntermediateDirectories:YES attributes:nil error:nil];
-        NSString *marker = [[gr URLByAppendingPathComponent:@"Library"] stringByAppendingPathComponent:@"wq-probe.txt"];
+        NSString *marker = [[gr URLByAppendingPathComponent:@"Library" isDirectory:YES] URLByAppendingPathComponent:@"wq-probe.txt"].path;
         [@"probe" writeToFile:marker atomically:YES encoding:NSUTF8StringEncoding error:nil];
         uint64_t flagVariants[4] = {
             0x0000008000000000ULL,  // 原版 normal
